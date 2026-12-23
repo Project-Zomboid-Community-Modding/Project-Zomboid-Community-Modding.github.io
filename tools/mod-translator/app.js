@@ -196,6 +196,7 @@ function initEditorActions() {
 
 async function handleLoadFields() {
   if (!currentSource) return;
+  flushDraftSave();
   const sourceLang = document.getElementById("sourceLangSelect").value;
   const targetLang = document.getElementById("targetLangSelect").value;
 
@@ -231,22 +232,26 @@ function buildRedirectState() {
     selectedModIndex: currentSource.selectedModIndex,
     sourceLang: document.getElementById("sourceLangSelect").value,
     targetLang: document.getElementById("targetLangSelect").value,
+    fieldsLoaded: !document.getElementById("fieldsSection").classList.contains("hidden"),
   };
 }
 
-/** Called by githubAuth.js after a successful OAuth sign-in. Note: this
- *  re-fetches the repo and re-selects languages, but any text already
- *  typed into translation fields before the redirect is not preserved -
- *  same limitation as reloading the page. */
+/** Called by githubAuth.js after returning from a GitHub sign-in. */
 async function restoreAppStateAfterOAuth(state) {
   document.getElementById("repoInput").value = `${state.owner}/${state.repo}`;
   await handleLoadRepo(state.owner, state.repo, state.branch);
+  if (!currentSource) return;
   if (typeof state.selectedModIndex === "number" && currentSource.mods && state.selectedModIndex < currentSource.mods.length) {
     currentSource.selectedModIndex = state.selectedModIndex;
     onSourceLoaded();
   }
-  if (state.sourceLang) document.getElementById("sourceLangSelect").value = state.sourceLang;
+  if (state.sourceLang) {
+    const sourceSelect = document.getElementById("sourceLangSelect");
+    sourceSelect.value = state.sourceLang;
+    sourceSelect.dispatchEvent(new Event("change"));
+  }
   if (state.targetLang) document.getElementById("targetLangSelect").value = state.targetLang;
+  if (state.fieldsLoaded) await handleLoadFields();
 }
 
 function updatePrButtonVisibility() {

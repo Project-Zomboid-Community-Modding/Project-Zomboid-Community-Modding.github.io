@@ -84,12 +84,20 @@ function startGithubOAuth() {
   window.location.href = `https://github.com/login/oauth/authorize?${params}`;
 }
 
+async function resumeGithubAppState() {
+  const savedAppState = sessionStorage.getItem(GH_OAUTH_APPSTATE_KEY);
+  sessionStorage.removeItem(GH_OAUTH_APPSTATE_KEY);
+  if (savedAppState && typeof restoreAppStateAfterOAuth === "function") {
+    await restoreAppStateAfterOAuth(JSON.parse(savedAppState));
+  }
+}
+
 /** Returns true if this page load is the redirect back from GitHub. */
 async function checkGithubOAuthCallback() {
   const params = new URLSearchParams(window.location.search);
   const code = params.get("code");
   const state = params.get("state");
-  if (!code) return false;
+  if (!code && !(params.get("error") && state)) return false;
 
   window.history.replaceState({}, "", window.location.pathname);
 
@@ -101,6 +109,12 @@ async function checkGithubOAuthCallback() {
   }
 
   const statusEl = document.getElementById("ghAuthStatus");
+  if (!code) {
+    statusEl.textContent = "Sign-in was cancelled.";
+    await resumeGithubAppState();
+    return true;
+  }
+
   statusEl.textContent = "Finishing sign-in…";
   try {
     if (!/^https?:\/\//i.test(CONFIG.oauth.workerUrl || "")) {
@@ -122,15 +136,10 @@ async function checkGithubOAuthCallback() {
     if (!resp.ok) throw new Error(data.message || data.error || "Token exchange failed.");
     await signInGithub(data.access_token);
     statusEl.textContent = "";
-
-    const savedAppState = sessionStorage.getItem(GH_OAUTH_APPSTATE_KEY);
-    sessionStorage.removeItem(GH_OAUTH_APPSTATE_KEY);
-    if (savedAppState && typeof restoreAppStateAfterOAuth === "function") {
-      await restoreAppStateAfterOAuth(JSON.parse(savedAppState));
-    }
   } catch (e) {
     statusEl.textContent = `Sign-in failed: ${e.message}`;
   }
+  await resumeGithubAppState();
   return true;
 }
 

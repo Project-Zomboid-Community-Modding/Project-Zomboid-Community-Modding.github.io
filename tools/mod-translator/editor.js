@@ -129,6 +129,7 @@ function getExportData() {
 
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("onlyMissingToggle").addEventListener("change", applyMissingFilter);
+  window.addEventListener("pagehide", flushDraftSave);
 });
 
 async function applyUploadedTranslationFolder(fileList) {
@@ -249,7 +250,14 @@ function getDraftKey(sourceLang, targetLang) {
 function scheduleDraftSave() {
   if (!editorDraftKey) return;
   clearTimeout(editorDraftSaveTimer);
-  editorDraftSaveTimer = setTimeout(saveDraftNow, 600);
+  editorDraftSaveTimer = setTimeout(flushDraftSave, 600);
+}
+
+function flushDraftSave() {
+  if (!editorDraftSaveTimer) return;
+  clearTimeout(editorDraftSaveTimer);
+  editorDraftSaveTimer = null;
+  saveDraftNow();
 }
 
 function saveDraftNow() {
@@ -307,6 +315,8 @@ function restoreDraft() {
 
 function clearCurrentDraft() {
   if (!editorDraftKey) return;
+  clearTimeout(editorDraftSaveTimer);
+  editorDraftSaveTimer = null;
   localStorage.removeItem(editorDraftKey);
   setSourceStatus("Cleared the autosaved draft for this language pair.", "ok");
 }

@@ -686,7 +686,55 @@ function exportNow() {
   document.getElementById('exportBox').value = str;
   document.getElementById('exportBadge').textContent = str.length + ' chars';
   document.getElementById('exportBadge').className = 'badge';
+  scheduleDraftSave();
 }
+
+const DRAFT_STORAGE_KEY = 'pzmc_print_media_draft';
+let draftSaveTimer = null;
+
+function scheduleDraftSave() {
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(flushDraftSave, 400);
+}
+
+function flushDraftSave() {
+  if (!draftSaveTimer) return;
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = null;
+  try {
+    if (elements.length === 0) {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      return;
+    }
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
+      snapshot: snapshotState(),
+      presetKey: currentPresetKey,
+      presetSourceLabel: currentPresetSourceLabel,
+      saveKey: document.getElementById('saveKeyInput').value,
+    }));
+  } catch (err) { console.warn('Could not save draft:', err); }
+}
+
+function restoreDraft() {
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY));
+    if (!draft) return false;
+    currentPresetKey = draft.presetKey;
+    currentPresetSourceLabel = draft.presetSourceLabel;
+    document.getElementById('saveKeyInput').value = draft.saveKey;
+    restoreSnapshot(draft.snapshot);
+    elements.forEach(el => { el.manualImg = false; });
+    renderProps();
+    document.getElementById('jsonStatus').textContent = 'Restored your last layout';
+    return true;
+  } catch (err) {
+    console.warn('Could not restore draft:', err);
+    return false;
+  }
+}
+
+window.addEventListener('pagehide', flushDraftSave);
+document.getElementById('saveKeyInput').addEventListener('input', scheduleDraftSave);
 
 document.getElementById('importBtn').onclick = () => {
   const raw = document.getElementById('importBox').value.trim();
@@ -1469,7 +1517,7 @@ function syncGeneralSettingsFields() {
   document.getElementById('ch').value = canvasSize.height;
 }
 
-refreshAll();
+if (!restoreDraft()) refreshAll();
 refreshSaveUI();
 updateLoadButtonStates();
 checkForResumableSession();
